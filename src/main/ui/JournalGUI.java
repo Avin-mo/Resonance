@@ -68,18 +68,16 @@ public class JournalGUI extends JFrame {
         JScrollPane scrollPane = new JScrollPane(entryJList);
         panel.add(scrollPane, BorderLayout.CENTER);
 
-        // Create a horizontal panel for image + buttons
         JPanel bottomPanel = new JPanel(new BorderLayout());
 
-        // Add image on bottom-left
+    
+        // CITATION: image taken from: https://i.pinimg.com/736x/77/38/51/77385192ae496dbf0b36371e14b563ef.jpg
         JLabel imageLabel = createImageLabel("src/main/resources/photo.png");
         bottomPanel.add(imageLabel, BorderLayout.WEST);
 
-        // Add buttons on bottom-right
         JPanel buttons = createButtonPanel();
         bottomPanel.add(buttons, BorderLayout.CENTER);
 
-        // Add bottom panel to the main panel
         panel.add(bottomPanel, BorderLayout.SOUTH);
 
         add(panel);
@@ -90,7 +88,6 @@ public class JournalGUI extends JFrame {
     private JLabel createImageLabel(String imagePath) {
         ImageIcon icon = new ImageIcon(imagePath);
 
-        // Scale the image (e.g., 100x100 pixels)
         Image scaledImage = icon.getImage().getScaledInstance(100, 100, Image.SCALE_SMOOTH);
         ImageIcon scaledIcon = new ImageIcon(scaledImage);
 
