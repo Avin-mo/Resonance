@@ -58,23 +58,48 @@ public class JournalGUI extends JFrame {
     }
 
     // MODIFIES: this
-    // EFFECTS: initializes the main panel layout, creates the scrollable journal
-    // list,
-    // and adds the button panel to the frame.
+    // EFFECTS: initializes the main panel layout, adds image on bottom left, 
+    // scrollable journal list center, and buttons bottom right
     private void initializePanels() {
         JPanel panel = new JPanel(new BorderLayout());
 
         entryListModel = new DefaultListModel<>();
         entryJList = new JList<>(entryListModel);
         JScrollPane scrollPane = new JScrollPane(entryJList);
-
-        JPanel buttons = createButtonPanel();
-
         panel.add(scrollPane, BorderLayout.CENTER);
-        panel.add(buttons, BorderLayout.SOUTH);
+
+        // Create a horizontal panel for image + buttons
+        JPanel bottomPanel = new JPanel(new BorderLayout());
+
+        // Add image on bottom-left
+        JLabel imageLabel = createImageLabel("src/main/resources/photo.png");
+        bottomPanel.add(imageLabel, BorderLayout.WEST);
+
+        // Add buttons on bottom-right
+        JPanel buttons = createButtonPanel();
+        bottomPanel.add(buttons, BorderLayout.CENTER);
+
+        // Add bottom panel to the main panel
+        panel.add(bottomPanel, BorderLayout.SOUTH);
 
         add(panel);
     }
+
+    // REQUIRES: valid imagePath that exists in the file system
+    // EFFECTS: creates and returns a JLabel with a scaled image
+    private JLabel createImageLabel(String imagePath) {
+        ImageIcon icon = new ImageIcon(imagePath);
+
+        // Scale the image (e.g., 100x100 pixels)
+        Image scaledImage = icon.getImage().getScaledInstance(100, 100, Image.SCALE_SMOOTH);
+        ImageIcon scaledIcon = new ImageIcon(scaledImage);
+
+        JLabel label = new JLabel(scaledIcon);
+        label.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10)); // Add padding
+        return label;
+    }
+
+
 
     // MODIFIES: this
     // EFFECTS: creates and returns a panel containing all functional buttons for
