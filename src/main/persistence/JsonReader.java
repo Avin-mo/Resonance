@@ -64,8 +64,21 @@ public class JsonReader {
         String songArtist = jsonObject.getString("songArtist");
         LocalDate date = LocalDate.parse(jsonObject.getString("date"));
         Entry.Mood mood = Entry.Mood.valueOf(jsonObject.getString("mood"));
+        
+        // Handle optional fields with defaults for backward compatibility
+        String notes = jsonObject.optString("notes", "");
+        int rating = jsonObject.optInt("rating", 0);
+        boolean isFavorite = jsonObject.optBoolean("isFavorite", false);
+        
+        java.util.List<String> tags = new java.util.ArrayList<>();
+        if (jsonObject.has("tags")) {
+            org.json.JSONArray tagsArray = jsonObject.getJSONArray("tags");
+            for (int i = 0; i < tagsArray.length(); i++) {
+                tags.add(tagsArray.getString(i));
+            }
+        }
 
-        Entry entry = new Entry(songTitle, songArtist, date, mood);
+        Entry entry = new Entry(songTitle, songArtist, date, mood, notes, rating, tags, isFavorite);
         journal.addEntry(entry);
     }
 }

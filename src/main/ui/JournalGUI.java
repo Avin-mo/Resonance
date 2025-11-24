@@ -3,8 +3,10 @@ package ui;
 
 import model.Entry;
 import model.Journal;
+import model.Statistics;
 import persistence.JsonReader;
 import persistence.JsonWriter;
+import persistence.CsvExporter;
 
 import javax.swing.*;
 import java.awt.*;
@@ -12,6 +14,8 @@ import java.awt.event.*;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 
 public class JournalGUI extends JFrame {
     private static final String JSON_STORE = "./data/journal.json";
@@ -29,7 +33,7 @@ public class JournalGUI extends JFrame {
     public JournalGUI() {
         super("Resonance - Music Mood Journal");
         setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
-        setSize(800, 600);
+        setSize(1000, 700);
         setLocationRelativeTo(null);
 
         journal = new Journal();
@@ -103,20 +107,42 @@ public class JournalGUI extends JFrame {
     // the GUI.
     // Each button is labeled and connected to its corresponding action.
     private JPanel createButtonPanel() {
-        JPanel buttons = new JPanel(new GridLayout(6, 2));
+        JPanel buttons = new JPanel(new GridLayout(8, 3));
+        
+        // Entry Management
         buttons.add(createButton("Add Entry", this::addEntry));
         buttons.add(createButton("Remove Entry", this::removeEntry));
+        buttons.add(createButton("View Details", this::viewEntryDetails));
+        
+        // Update Fields
         buttons.add(createButton("Update Title", this::updateEntryTitle));
         buttons.add(createButton("Update Artist", this::updateEntryArtist));
         buttons.add(createButton("Update Date", this::updateEntryDate));
         buttons.add(createButton("Update Mood", this::updateEntryMood));
+        buttons.add(createButton("Add Notes", this::addNotes));
+        buttons.add(createButton("Set Rating", this::setRating));
+        
+        // Tags & Favorites
+        buttons.add(createButton("Manage Tags", this::manageTags));
+        buttons.add(createButton("Toggle Favorite", this::toggleFavorite));
+        buttons.add(createButton("View Favorites", this::viewFavorites));
+        
+        // Filtering & Search
         buttons.add(createButton("View All", this::refreshList));
         buttons.add(createButton("Filter by Title", this::filterByTitle));
         buttons.add(createButton("Filter by Artist", this::filterByArtist));
         buttons.add(createButton("Filter by Date", this::filterByDate));
         buttons.add(createButton("Filter by Mood", this::filterByMood));
+        buttons.add(createButton("Advanced Search", this::advancedSearch));
+        
+        // Statistics & Export
+        buttons.add(createButton("Statistics", this::showStatistics));
+        buttons.add(createButton("Export CSV", this::exportToCsv));
+        
+        // Save/Load
         buttons.add(createButton("Save Journal", this::saveJournal));
         buttons.add(createButton("Load Journal", this::loadJournal));
+        
         return buttons;
     }
 
@@ -157,19 +183,49 @@ public class JournalGUI extends JFrame {
     // if input is invalid
     private void addEntry() {
         String title = JOptionPane.showInputDialog(this, "Enter song title:");
+        if (title == null || title.trim().isEmpty()) {
+            return;
+        }
+        
         String artist = JOptionPane.showInputDialog(this, "Enter artist:");
-        String dateStr = JOptionPane.showInputDialog(this, "Enter date (YYYY-MM-DD):");
-        String moodStr = JOptionPane.showInputDialog(this, "Enter mood (HAPPY, SAD, CALM, ANGRY, EXCITED):");
+        if (artist == null || artist.trim().isEmpty()) {
+            return;
+        }
+        
+        String dateStr = JOptionPane.showInputDialog(this, "Enter date (YYYY-MM-DD):", 
+                                                      LocalDate.now().toString());
+        if (dateStr == null) {
+            return;
+        }
+        
+        String moodStr = JOptionPane.showInputDialog(this, 
+            "Enter mood (HAPPY, SAD, CALM, ANGRY, EXCITED):", "HAPPY");
+        if (moodStr == null) {
+            return;
+        }
 
         try {
             LocalDate date = LocalDate.parse(dateStr);
             Entry.Mood mood = Entry.Mood.valueOf(moodStr.toUpperCase());
-            Entry entry = new Entry(title, artist, date, mood);
+            
+            // Optional fields
+            String notes = JOptionPane.showInputDialog(this, "Enter notes (optional):");
+            String ratingStr = JOptionPane.showInputDialog(this, "Enter rating 1-5 (optional, 0 to skip):", "0");
+            int rating = 0;
+            if (ratingStr != null && !ratingStr.trim().isEmpty()) {
+                rating = Integer.parseInt(ratingStr);
+                if (rating < 0 || rating > 5) {
+                    rating = 0;
+                }
+            }
+            
+            Entry entry = new Entry(title, artist, date, mood, notes, rating, new ArrayList<>(), false);
             journal.addEntry(entry);
             journalSaved = false;
             refreshList();
         } catch (Exception e) {
-            JOptionPane.showMessageDialog(this, "Invalid input. Entry not added.", "Error", JOptionPane.ERROR_MESSAGE);
+            JOptionPane.showMessageDialog(this, "Invalid input. Entry not added: " + e.getMessage(), 
+                                        "Error", JOptionPane.ERROR_MESSAGE);
         }
     }
 
@@ -375,11 +431,276 @@ public class JournalGUI extends JFrame {
     // REQUIRES: e is not null
     // EFFECTS: returns a formatted string version of the entry
     private String formatEntry(Entry e) {
-        return "ID: " + e.getId()
-                + " | \"" + e.getSongName() + "\""
-                + " by " + e.getSongArtist()
-                + " on " + e.getDate()
-                + " | Mood: " + e.getMood();
+        StringBuilder sb = new StringBuilder();
+        sb.append("ID: ").append(e.getId());
+        if (e.isFavorite()) {
+            sb.append(" ⭐");
+        }
+        sb.append(" | \"").append(e.getSongName()).append("\"");
+        sb.append(" by ").append(e.getSongArtist());
+        sb.append(" on ").append(e.getDate());
+        sb.append(" | Mood: ").append(e.getMood());
+        if (e.getRating() > 0) {
+            sb.append(" | Rating: ").append("★".repeat(e.getRating()));
+        }
+        if (!e.getTags().isEmpty()) {
+            sb.append(" | Tags: ").append(String.join(", ", e.getTags()));
+        }
+        return sb.toString();
+    }
+
+    // REQUIRES: a journal entry to be selected
+    // EFFECTS: displays detailed information about the selected entry
+    private void viewEntryDetails() {
+        int index = entryJList.getSelectedIndex();
+        if (index != -1) {
+            Entry entry = journal.getAllEntries().get(index);
+            StringBuilder details = new StringBuilder();
+            details.append("=== ENTRY DETAILS ===\n\n");
+            details.append("ID: ").append(entry.getId()).append("\n");
+            details.append("Song: \"").append(entry.getSongName()).append("\"\n");
+            details.append("Artist: ").append(entry.getSongArtist()).append("\n");
+            details.append("Date: ").append(entry.getDate()).append("\n");
+            details.append("Mood: ").append(entry.getMood()).append("\n");
+            details.append("Rating: ");
+            if (entry.getRating() > 0) {
+                details.append("★".repeat(entry.getRating())).append(" (").append(entry.getRating()).append("/5)");
+            } else {
+                details.append("Not rated");
+            }
+            details.append("\n");
+            details.append("Favorite: ").append(entry.isFavorite() ? "Yes ⭐" : "No").append("\n");
+            details.append("Tags: ");
+            if (entry.getTags().isEmpty()) {
+                details.append("None");
+            } else {
+                details.append(String.join(", ", entry.getTags()));
+            }
+            details.append("\n\n");
+            details.append("Notes:\n");
+            details.append(entry.getNotes().isEmpty() ? "(No notes)" : entry.getNotes());
+            
+            JOptionPane.showMessageDialog(this, details.toString(), "Entry Details", 
+                                         JOptionPane.INFORMATION_MESSAGE);
+        } else {
+            JOptionPane.showMessageDialog(this, "Please select an entry to view.", "No selection",
+                    JOptionPane.WARNING_MESSAGE);
+        }
+    }
+
+    // REQUIRES: a journal entry to be selected
+    // MODIFIES: this, journal
+    // EFFECTS: allows user to add or edit notes for the selected entry
+    private void addNotes() {
+        int index = entryJList.getSelectedIndex();
+        if (index != -1) {
+            Entry entry = journal.getAllEntries().get(index);
+            JTextArea textArea = new JTextArea(entry.getNotes(), 10, 30);
+            textArea.setLineWrap(true);
+            textArea.setWrapStyleWord(true);
+            JScrollPane scrollPane = new JScrollPane(textArea);
+            
+            int option = JOptionPane.showConfirmDialog(this, scrollPane, "Edit Notes", 
+                                                      JOptionPane.OK_CANCEL_OPTION);
+            if (option == JOptionPane.OK_OPTION) {
+                entry.updateNotes(textArea.getText());
+                journalSaved = false;
+                refreshList();
+            }
+        } else {
+            JOptionPane.showMessageDialog(this, "Please select an entry to edit.", "No selection",
+                    JOptionPane.WARNING_MESSAGE);
+        }
+    }
+
+    // REQUIRES: a journal entry to be selected
+    // MODIFIES: this, journal
+    // EFFECTS: allows user to set rating for the selected entry
+    private void setRating() {
+        int index = entryJList.getSelectedIndex();
+        if (index != -1) {
+            Entry entry = journal.getAllEntries().get(index);
+            String[] options = {"0 - Not rated", "1 - ★", "2 - ★★", "3 - ★★★", "4 - ★★★★", "5 - ★★★★★"};
+            int currentRating = entry.getRating();
+            
+            int choice = JOptionPane.showOptionDialog(this, 
+                "Select rating for \"" + entry.getSongName() + "\":",
+                "Set Rating",
+                JOptionPane.DEFAULT_OPTION,
+                JOptionPane.QUESTION_MESSAGE,
+                null,
+                options,
+                options[currentRating]);
+            
+            if (choice >= 0) {
+                entry.updateRating(choice);
+                journalSaved = false;
+                refreshList();
+            }
+        } else {
+            JOptionPane.showMessageDialog(this, "Please select an entry to rate.", "No selection",
+                    JOptionPane.WARNING_MESSAGE);
+        }
+    }
+
+    // REQUIRES: a journal entry to be selected
+    // MODIFIES: this, journal
+    // EFFECTS: allows user to manage tags for the selected entry
+    private void manageTags() {
+        int index = entryJList.getSelectedIndex();
+        if (index != -1) {
+            Entry entry = journal.getAllEntries().get(index);
+            String[] options = {"Add Tag", "Remove Tag", "View Tags"};
+            int choice = JOptionPane.showOptionDialog(this,
+                "Manage tags for \"" + entry.getSongName() + "\"",
+                "Tag Management",
+                JOptionPane.DEFAULT_OPTION,
+                JOptionPane.QUESTION_MESSAGE,
+                null,
+                options,
+                options[0]);
+            
+            if (choice == 0) { // Add Tag
+                String tag = JOptionPane.showInputDialog(this, "Enter tag to add:");
+                if (tag != null && !tag.trim().isEmpty()) {
+                    entry.addTag(tag.trim());
+                    journalSaved = false;
+                    refreshList();
+                }
+            } else if (choice == 1) { // Remove Tag
+                List<String> tags = entry.getTags();
+                if (tags.isEmpty()) {
+                    JOptionPane.showMessageDialog(this, "No tags to remove.", "Info", 
+                                                JOptionPane.INFORMATION_MESSAGE);
+                } else {
+                    String[] tagArray = tags.toArray(new String[0]);
+                    String selected = (String) JOptionPane.showInputDialog(this,
+                        "Select tag to remove:",
+                        "Remove Tag",
+                        JOptionPane.QUESTION_MESSAGE,
+                        null,
+                        tagArray,
+                        tagArray[0]);
+                    if (selected != null) {
+                        entry.removeTag(selected);
+                        journalSaved = false;
+                        refreshList();
+                    }
+                }
+            } else if (choice == 2) { // View Tags
+                List<String> tags = entry.getTags();
+                String message = tags.isEmpty() ? "No tags." : "Tags: " + String.join(", ", tags);
+                JOptionPane.showMessageDialog(this, message, "Tags", JOptionPane.INFORMATION_MESSAGE);
+            }
+        } else {
+            JOptionPane.showMessageDialog(this, "Please select an entry to manage.", "No selection",
+                    JOptionPane.WARNING_MESSAGE);
+        }
+    }
+
+    // REQUIRES: a journal entry to be selected
+    // MODIFIES: this, journal
+    // EFFECTS: toggles favorite status of the selected entry
+    private void toggleFavorite() {
+        int index = entryJList.getSelectedIndex();
+        if (index != -1) {
+            Entry entry = journal.getAllEntries().get(index);
+            entry.toggleFavorite();
+            journalSaved = false;
+            refreshList();
+        } else {
+            JOptionPane.showMessageDialog(this, "Please select an entry to favorite.", "No selection",
+                    JOptionPane.WARNING_MESSAGE);
+        }
+    }
+
+    // MODIFIES: this
+    // EFFECTS: displays all favorite entries
+    private void viewFavorites() {
+        displayFilteredEntries(journal.getFavoriteEntries());
+    }
+
+    // MODIFIES: this
+    // EFFECTS: performs advanced search with multiple criteria
+    private void advancedSearch() {
+        JPanel searchPanel = new JPanel(new GridLayout(6, 2));
+        
+        JTextField titleField = new JTextField();
+        JTextField artistField = new JTextField();
+        JComboBox<Entry.Mood> moodCombo = new JComboBox<>(Entry.Mood.values());
+        moodCombo.insertItemAt(null, 0);
+        moodCombo.setSelectedIndex(0);
+        JTextField tagField = new JTextField();
+        JSpinner ratingSpinner = new JSpinner(new SpinnerNumberModel(0, 0, 5, 1));
+        JCheckBox favoriteCheck = new JCheckBox("Favorites only");
+        
+        searchPanel.add(new JLabel("Song Title:"));
+        searchPanel.add(titleField);
+        searchPanel.add(new JLabel("Artist:"));
+        searchPanel.add(artistField);
+        searchPanel.add(new JLabel("Mood:"));
+        searchPanel.add(moodCombo);
+        searchPanel.add(new JLabel("Tag:"));
+        searchPanel.add(tagField);
+        searchPanel.add(new JLabel("Min Rating:"));
+        searchPanel.add(ratingSpinner);
+        searchPanel.add(new JLabel(""));
+        searchPanel.add(favoriteCheck);
+        
+        int option = JOptionPane.showConfirmDialog(this, searchPanel, "Advanced Search",
+                                                   JOptionPane.OK_CANCEL_OPTION);
+        
+        if (option == JOptionPane.OK_OPTION) {
+            String title = titleField.getText().trim().isEmpty() ? null : titleField.getText().trim();
+            String artist = artistField.getText().trim().isEmpty() ? null : artistField.getText().trim();
+            Entry.Mood mood = (Entry.Mood) moodCombo.getSelectedItem();
+            String tag = tagField.getText().trim().isEmpty() ? null : tagField.getText().trim();
+            Integer minRating = (Integer) ratingSpinner.getValue() > 0 ? (Integer) ratingSpinner.getValue() : null;
+            Boolean favoriteOnly = favoriteCheck.isSelected() ? true : null;
+            
+            displayFilteredEntries(journal.advancedSearch(title, artist, mood, tag, minRating, favoriteOnly));
+        }
+    }
+
+    // MODIFIES: this
+    // EFFECTS: displays statistics in a dialog
+    private void showStatistics() {
+        Statistics stats = new Statistics(journal);
+        String summary = stats.getSummary();
+        
+        JTextArea textArea = new JTextArea(summary, 20, 40);
+        textArea.setEditable(false);
+        textArea.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
+        JScrollPane scrollPane = new JScrollPane(textArea);
+        
+        JOptionPane.showMessageDialog(this, scrollPane, "Journal Statistics", 
+                                     JOptionPane.INFORMATION_MESSAGE);
+    }
+
+    // MODIFIES: file system
+    // EFFECTS: exports journal to CSV file
+    private void exportToCsv() {
+        JFileChooser fileChooser = new JFileChooser();
+        fileChooser.setDialogTitle("Export to CSV");
+        fileChooser.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter("CSV Files", "csv"));
+        fileChooser.setSelectedFile(new java.io.File("journal_export.csv"));
+        
+        int userSelection = fileChooser.showSaveDialog(this);
+        if (userSelection == JFileChooser.APPROVE_OPTION) {
+            try {
+                String filePath = fileChooser.getSelectedFile().getAbsolutePath();
+                if (!filePath.toLowerCase().endsWith(".csv")) {
+                    filePath += ".csv";
+                }
+                CsvExporter exporter = new CsvExporter(filePath);
+                exporter.export(journal);
+                JOptionPane.showMessageDialog(this, "Journal exported successfully to:\n" + filePath,
+                                            "Export Successful", JOptionPane.INFORMATION_MESSAGE);
+            } catch (IOException e) {
+                JOptionPane.showMessageDialog(this, "Error exporting to CSV: " + e.getMessage(),
+                                            "Export Error", JOptionPane.ERROR_MESSAGE);
+            }
+        }
     }
 
     // EFFECTS: Main method to launch the GUI application.
